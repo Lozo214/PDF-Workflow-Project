@@ -1,0 +1,17 @@
+[project]
+name = "pdf-workflow-automation-assistant"
+version = "0.1.0"
+description = "A PDF quality-control assistant for document-processing workflows."
+requires-python = ">=3.11"
+dependencies = [
+    "pypdf>=4.0.0",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8.0.0",
+]
+
+[tool.pytest.ini_options]
+pythonpath = ["src"]
+testpaths = ["tests"]
