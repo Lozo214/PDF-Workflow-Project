@@ -7,7 +7,7 @@ from pathlib import Path
 
 from .formatting import format_file_size
 from .filename_validator import DEFAULT_FILENAME_PATTERN
-from .page_size import STANDARD_PAGE_SIZES
+from .page_size import STANDARD_PAGE_SIZES, STANDARD_SCANNER_BED_LABEL
 from .project_profiles import PROJECT_PROFILES
 from .report_generator import write_csv_report
 from .workflow import run_qa, summarize
@@ -34,8 +34,8 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--standard-page-size",
         choices=list(STANDARD_PAGE_SIZES),
-        default="A4",
-        help="Regular page size threshold. Pages larger than this are counted as large.",
+        default=STANDARD_SCANNER_BED_LABEL,
+        help="Scanner size threshold. Pages that do not fit this size are counted as large.",
     )
     parser.add_argument(
         "--project-profile",

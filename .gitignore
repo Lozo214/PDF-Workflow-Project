@@ -6,3 +6,6 @@ venv/
 env/
 reports/
 *.egg-info/
+build/
+dist/
+*.spec

@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import os
 import queue
 import re
 import threading
@@ -12,10 +11,15 @@ from .config import FILENAME_PRESETS, FilenamePreset, load_custom_presets, prese
 from .formatting import format_file_size
 from .filename_validator import DEFAULT_FILENAME_PATTERN, validate_filename_pattern
 from .models import PdfInspection, QaResult, QaSummary, SkippedFile
-from .page_size import STANDARD_PAGE_SIZES, PageSize, load_custom_page_sizes, save_custom_page_sizes
+from .page_size import (
+    STANDARD_PAGE_SIZES,
+    STANDARD_SCANNER_BED_LABEL,
+    PageSize,
+    load_custom_page_sizes,
+    save_custom_page_sizes,
+)
 from .pdf_metadata import read_pdf_metadata
 from .project_profiles import HERRON_PROFILE, PROJECT_PROFILES
-from .report_generator import write_csv_report
 from .workflow import run_qa, summarize
 
 
@@ -32,17 +36,17 @@ class PdfWorkflowApp(tk.Tk):
         self.qa_target = tk.StringVar()
         self.filename_pattern = tk.StringVar(value=DEFAULT_FILENAME_PATTERN)
         self.filename_preset = tk.StringVar(value=FILENAME_PRESETS[0].name)
-        self.standard_page_size = tk.StringVar(value="A4")
+        self.standard_page_size = tk.StringVar(value=STANDARD_SCANNER_BED_LABEL)
         self.project_profile = tk.StringVar(value=PROJECT_PROFILES[0])
         self.status_text = tk.StringVar(value="Choose a PDF file or folder to begin.")
         self.progress_text = tk.StringVar(value="")
         self.progress_value = tk.DoubleVar(value=0)
         self.result_queue: queue.Queue[tuple[str, object]] = queue.Queue()
-        self.latest_report_path: Path | None = Path("reports") / "qa_report.csv"
         self.inspections_by_row: dict[str, PdfInspection] = {}
         self.latest_inspections: list[PdfInspection] = []
         self.latest_skipped_files: list[SkippedFile] = []
         self.summary_actions: dict[str, tuple[str, str]] = {}
+        self.results_drag_anchor: str | None = None
         self.custom_presets = load_custom_presets()
         self.all_presets = [*FILENAME_PRESETS, *self.custom_presets]
         self.custom_page_sizes = load_custom_page_sizes()
@@ -56,6 +60,7 @@ class PdfWorkflowApp(tk.Tk):
         style.theme_use("clam")
         style.configure("TFrame", background="#f5f7fb")
         style.configure("Panel.TFrame", background="#ffffff", relief="solid", borderwidth=1)
+        style.configure("InlinePanel.TFrame", background="#ffffff", relief="flat", borderwidth=0)
         style.configure("TLabel", background="#f5f7fb", font=("Segoe UI", 10))
         style.configure("Panel.TLabel", background="#ffffff")
         style.configure("Title.TLabel", background="#f5f7fb", font=("Segoe UI", 18, "bold"))
@@ -96,33 +101,31 @@ class PdfWorkflowApp(tk.Tk):
 
         ttk.Label(controls, text="PDF file or folder", style="Panel.TLabel").grid(row=0, column=0, sticky="w", padx=(0, 10))
         ttk.Entry(controls, textvariable=self.qa_target).grid(row=0, column=1, sticky="ew")
-        target_actions = ttk.Frame(controls, style="Panel.TFrame")
-        target_actions.grid(row=0, column=2, sticky="ew", padx=(10, 0))
-        target_actions.columnconfigure(0, weight=1)
-        target_actions.columnconfigure(1, weight=1)
-        ttk.Button(target_actions, text="File", command=self._choose_pdf_file).grid(row=0, column=0, sticky="ew", padx=(0, 4))
-        ttk.Button(target_actions, text="Folder", command=self._choose_project_folder).grid(row=0, column=1, sticky="ew", padx=(4, 0))
+        target_actions = ttk.Frame(controls, style="InlinePanel.TFrame")
+        target_actions.grid(row=1, column=1, sticky="w", pady=(8, 0))
+        ttk.Button(target_actions, text="File", width=5, command=self._choose_pdf_file).grid(row=0, column=0, padx=(0, 4))
+        ttk.Button(target_actions, text="Folder", width=5, command=self._choose_project_folder).grid(row=0, column=1, padx=(4, 0))
 
-        ttk.Label(controls, text="Regular page size", style="Panel.TLabel").grid(row=1, column=0, sticky="w", padx=(0, 10), pady=(10, 0))
+        ttk.Label(controls, text="Count Pages Larger Than:", style="Panel.TLabel").grid(row=2, column=0, sticky="w", padx=(0, 10), pady=(10, 0))
         self.page_size_menu = ttk.Combobox(
             controls,
             textvariable=self.standard_page_size,
             values=self._page_size_names(),
             state="readonly",
         )
-        self.page_size_menu.grid(row=1, column=1, sticky="ew", pady=(10, 0))
+        self.page_size_menu.grid(row=2, column=1, sticky="ew", pady=(10, 0))
 
-        ttk.Label(controls, text="Project profile", style="Panel.TLabel").grid(row=2, column=0, sticky="w", padx=(0, 10), pady=(10, 0))
+        ttk.Label(controls, text="Project profile", style="Panel.TLabel").grid(row=3, column=0, sticky="w", padx=(0, 10), pady=(10, 0))
         profile_menu = ttk.Combobox(
             controls,
             textvariable=self.project_profile,
             values=PROJECT_PROFILES,
             state="readonly",
         )
-        profile_menu.grid(row=2, column=1, sticky="ew", pady=(10, 0))
+        profile_menu.grid(row=3, column=1, sticky="ew", pady=(10, 0))
         profile_menu.bind("<<ComboboxSelected>>", self._apply_project_profile)
 
-        ttk.Label(controls, text="Filename preset", style="Panel.TLabel").grid(row=3, column=0, sticky="w", padx=(0, 10), pady=(10, 0))
+        ttk.Label(controls, text="Filename preset", style="Panel.TLabel").grid(row=4, column=0, sticky="w", padx=(0, 10), pady=(10, 0))
         preset_menu = ttk.Combobox(
             controls,
             textvariable=self.filename_preset,
@@ -130,14 +133,14 @@ class PdfWorkflowApp(tk.Tk):
             state="readonly",
         )
         self.preset_menu = preset_menu
-        preset_menu.grid(row=3, column=1, sticky="ew", pady=(10, 0))
+        preset_menu.grid(row=4, column=1, sticky="ew", pady=(10, 0))
         preset_menu.bind("<<ComboboxSelected>>", self._apply_filename_preset)
 
-        ttk.Label(controls, text="Filename rule", style="Panel.TLabel").grid(row=4, column=0, sticky="w", padx=(0, 10), pady=(10, 0))
-        ttk.Entry(controls, textvariable=self.filename_pattern).grid(row=4, column=1, sticky="ew", pady=(10, 0))
+        ttk.Label(controls, text="Filename rule", style="Panel.TLabel").grid(row=5, column=0, sticky="w", padx=(0, 10), pady=(10, 0))
+        ttk.Entry(controls, textvariable=self.filename_pattern).grid(row=5, column=1, sticky="ew", pady=(10, 0))
 
         self.run_button = ttk.Button(controls, text="Run QA Check", style="Accent.TButton", command=self._start_scan)
-        self.run_button.grid(row=5, column=2, sticky="ew", padx=(10, 0), pady=(10, 0))
+        self.run_button.grid(row=6, column=1, sticky="w", pady=(12, 0), ipadx=28)
 
         body = ttk.Frame(self, padding=(18, 0, 18, 12))
         body.grid(row=2, column=0, sticky="nsew")
@@ -165,13 +168,17 @@ class PdfWorkflowApp(tk.Tk):
         results_panel = ttk.Frame(body, style="Panel.TFrame", padding=10)
         results_panel.grid(row=0, column=1, sticky="nsew")
         results_panel.columnconfigure(0, weight=1)
-        results_panel.rowconfigure(0, weight=1)
+        results_panel.rowconfigure(1, weight=1)
+
+        ttk.Label(results_panel, text="Report", style="Summary.TLabel").grid(row=0, column=0, sticky="w")
 
         columns = (
-            "file",
+            "file_name",
+            "documents",
+            "maps",
+            "photos",
+            "total",
             "folder",
-            "pages",
-            "large_format",
             "cropped",
             "largest_page",
             "name_valid",
@@ -181,12 +188,16 @@ class PdfWorkflowApp(tk.Tk):
             "without_text",
             "profile_warnings",
         )
-        self.results_table = ttk.Treeview(results_panel, columns=columns, show="headings")
+        self.results_table_columns = columns
+        self.report_copy_columns = columns[:5]
+        self.results_table = ttk.Treeview(results_panel, columns=columns, show="headings", selectmode="extended")
         headings = {
-            "file": "File",
+            "file_name": "File Name",
+            "documents": "Documents",
+            "maps": "Maps",
+            "photos": "Photos",
+            "total": "Total",
             "folder": "Folder",
-            "pages": "Pages",
-            "large_format": "Large Pages",
             "cropped": "Cropped",
             "largest_page": "Largest Page",
             "name_valid": "Name OK",
@@ -197,10 +208,12 @@ class PdfWorkflowApp(tk.Tk):
             "profile_warnings": "Profile Warnings",
         }
         widths = {
-            "file": 190,
+            "file_name": 240,
+            "documents": 85,
+            "maps": 70,
+            "photos": 70,
+            "total": 70,
             "folder": 120,
-            "pages": 70,
-            "large_format": 95,
             "cropped": 80,
             "largest_page": 120,
             "name_valid": 80,
@@ -212,19 +225,29 @@ class PdfWorkflowApp(tk.Tk):
         }
         for column in columns:
             self.results_table.heading(column, text=headings[column])
-            self.results_table.column(column, width=widths[column], minwidth=60, stretch=column in {"file", "profile_warnings"})
+            self.results_table.column(
+                column,
+                width=widths[column],
+                minwidth=60,
+                stretch=column in {"file_name", "profile_warnings"},
+                anchor="e" if column in {"documents", "maps", "photos", "total"} else "w",
+            )
 
         y_scroll = ttk.Scrollbar(results_panel, orient="vertical", command=self.results_table.yview)
         x_scroll = ttk.Scrollbar(results_panel, orient="horizontal", command=self.results_table.xview)
         self.results_table.configure(yscrollcommand=y_scroll.set, xscrollcommand=x_scroll.set)
-        self.results_table.grid(row=0, column=0, sticky="nsew")
+        self.results_table.grid(row=1, column=0, sticky="nsew", pady=(10, 0))
+        self.results_table.bind("<ButtonPress-1>", self._start_results_drag_selection)
+        self.results_table.bind("<B1-Motion>", self._drag_select_results_rows)
         self.results_table.bind("<Button-3>", self._show_results_context_menu)
         self.results_table.bind("<Double-1>", self._show_details_from_double_click)
-        y_scroll.grid(row=0, column=1, sticky="ns")
-        x_scroll.grid(row=1, column=0, sticky="ew")
+        self.results_table.bind("<Control-c>", self._copy_selected_results_to_clipboard)
+        y_scroll.grid(row=1, column=1, sticky="ns", pady=(10, 0))
+        x_scroll.grid(row=2, column=0, sticky="ew")
 
         self.results_context_menu = tk.Menu(self, tearoff=False)
         self.results_context_menu.add_command(label="See Details", command=self._view_selected_details)
+        self.results_context_menu.add_command(label="Copy Report Columns", command=self._copy_selected_results_to_clipboard)
 
         status_bar = ttk.Frame(self, padding=(18, 0, 18, 14))
         status_bar.grid(row=3, column=0, sticky="ew")
@@ -234,10 +257,6 @@ class PdfWorkflowApp(tk.Tk):
         ttk.Label(status_bar, textvariable=self.progress_text).grid(row=0, column=1, padx=(10, 8), sticky="e")
         self.progress_bar = ttk.Progressbar(status_bar, variable=self.progress_value, maximum=100, mode="determinate", length=180)
         self.progress_bar.grid(row=0, column=2, sticky="e")
-        self.open_report_button = ttk.Button(status_bar, text="Open Report", command=self._open_report, state="disabled")
-        self.open_report_button.grid(row=0, column=3, padx=(10, 0))
-        self.open_folder_button = ttk.Button(status_bar, text="Open Folder", command=self._open_report_folder, state="disabled")
-        self.open_folder_button.grid(row=0, column=4, padx=(8, 0))
 
     def _choose_project_folder(self) -> None:
         folder = filedialog.askdirectory(title="Choose folder")
@@ -325,7 +344,6 @@ class PdfWorkflowApp(tk.Tk):
 
     def _start_scan(self) -> None:
         target_path = Path(self.qa_target.get()).expanduser()
-        output_path = self._latest_report_path()
         filename_pattern = self.filename_pattern.get().strip()
         standard_page_size = self.standard_page_size.get()
         project_profile = self.project_profile.get()
@@ -342,9 +360,6 @@ class PdfWorkflowApp(tk.Tk):
 
         self._clear_results()
         self.run_button.configure(state="disabled")
-        self.open_report_button.configure(state="disabled")
-        self.open_folder_button.configure(state="disabled")
-        self.latest_report_path = output_path
         self.status_text.set("Scanning PDFs...")
         self.progress_value.set(0)
         self.progress_text.set("0%")
@@ -353,7 +368,7 @@ class PdfWorkflowApp(tk.Tk):
         # responsive while large folders are being inspected.
         thread = threading.Thread(
             target=self._scan_worker,
-            args=(target_path, output_path, filename_pattern, standard_page_size, project_profile),
+            args=(target_path, filename_pattern, standard_page_size, project_profile),
             daemon=True,
         )
         thread.start()
@@ -362,7 +377,6 @@ class PdfWorkflowApp(tk.Tk):
     def _scan_worker(
         self,
         target_path: Path,
-        output_path: Path,
         filename_pattern: str,
         standard_page_size: str,
         project_profile: str,
@@ -373,12 +387,11 @@ class PdfWorkflowApp(tk.Tk):
 
             qa_result = run_qa(target_path, filename_pattern, standard_page_size, progress_callback, project_profile)
             summary = summarize(qa_result)
-            write_csv_report(qa_result, output_path)
         except Exception as exc:
             self.result_queue.put(("error", exc))
             return
 
-        self.result_queue.put(("success", (qa_result, summary, output_path)))
+        self.result_queue.put(("success", (qa_result, summary)))
 
     def _poll_result_queue(self) -> None:
         try:
@@ -404,15 +417,12 @@ class PdfWorkflowApp(tk.Tk):
             self.progress_value.set(0)
             return
 
-        qa_result, summary, output_path = payload
-        self.latest_report_path = output_path
+        qa_result, summary = payload
         self._show_results(qa_result, summary)
-        self.open_report_button.configure(state="normal")
-        self.open_folder_button.configure(state="normal")
         self.progress_value.set(100)
         self.progress_text.set("100%")
-        self.status_text.set(f"Scan complete. Latest report saved to: {output_path}")
-        messagebox.showinfo("QA check complete", f"Scanned {summary.total_pdfs:,} PDFs.\n\nLatest report saved to:\n{output_path}")
+        self.status_text.set("Scan complete. Results are shown in the app.")
+        messagebox.showinfo("QA check complete", f"Scanned {summary.total_pdfs:,} PDFs.\n\nResults are shown in the app.")
 
     def _clear_results(self) -> None:
         for item_id in self.results_table.get_children():
@@ -439,14 +449,19 @@ class PdfWorkflowApp(tk.Tk):
         self._add_summary_row("Profile Warnings", f"{summary.files_with_profile_warnings:,}", "profile_warnings")
 
         for inspection in qa_result.inspections:
+            documents = _regular_document_pages(inspection)
+            maps = inspection.large_format_pages
+            photos = 0
             item_id = self.results_table.insert(
                 "",
                 "end",
                 values=(
                     inspection.file_name,
+                    documents,
+                    maps,
+                    photos,
+                    documents + maps + photos,
                     inspection.folder,
-                    inspection.page_count if inspection.page_count is not None else "",
-                    inspection.large_format_pages,
                     inspection.cropped_pages,
                     inspection.largest_page_size_label,
                     _format_bool(inspection.filename_valid),
@@ -511,12 +526,43 @@ class PdfWorkflowApp(tk.Tk):
                 rows.append((inspection.file_name, inspection.folder, detail))
         return rows
 
+    def _start_results_drag_selection(self, event: tk.Event) -> None:
+        row_id = self.results_table.identify_row(event.y)
+        if not row_id:
+            self.results_drag_anchor = None
+            return
+
+        self.results_drag_anchor = row_id
+        self.results_table.selection_set(row_id)
+        self.results_table.focus(row_id)
+
+    def _drag_select_results_rows(self, event: tk.Event) -> str:
+        if not self.results_drag_anchor:
+            return "break"
+
+        row_id = self.results_table.identify_row(event.y)
+        if not row_id:
+            return "break"
+
+        row_ids = list(self.results_table.get_children())
+        try:
+            start = row_ids.index(self.results_drag_anchor)
+            end = row_ids.index(row_id)
+        except ValueError:
+            return "break"
+
+        if start > end:
+            start, end = end, start
+        self.results_table.selection_set(row_ids[start : end + 1])
+        return "break"
+
     def _show_results_context_menu(self, event: tk.Event) -> None:
         row_id = self.results_table.identify_row(event.y)
         if not row_id:
             return
 
-        self.results_table.selection_set(row_id)
+        if row_id not in self.results_table.selection():
+            self.results_table.selection_set(row_id)
         self.results_table.focus(row_id)
         self.results_context_menu.tk_popup(event.x_root, event.y_root)
 
@@ -547,30 +593,28 @@ class PdfWorkflowApp(tk.Tk):
 
         MetadataWindow(self, inspection, metadata_rows)
 
-    def _open_report(self) -> None:
-        report_path = self._latest_report_path()
-        if not report_path.exists():
-            messagebox.showerror("Report not found", "Run a QA check before opening the report.")
-            return
+    def _copy_selected_results_to_clipboard(self, _event: tk.Event | None = None) -> str:
+        selected_rows = self.results_table.selection()
+        if not selected_rows:
+            selected_rows = self.results_table.get_children()
+        if not selected_rows:
+            return "break"
 
-        self._open_path(report_path)
+        headings = [
+            self.results_table.heading(column).get("text", column)
+            for column in self.report_copy_columns
+        ]
+        copy_indexes = [self.results_table_columns.index(column) for column in self.report_copy_columns]
+        lines = ["\t".join(str(value) for value in headings)]
+        for row_id in selected_rows:
+            values = self.results_table.item(row_id, "values")
+            report_values = [values[index] for index in copy_indexes]
+            lines.append("\t".join(str(value) for value in report_values))
 
-    def _open_report_folder(self) -> None:
-        folder = self._latest_report_path().parent
-        if not folder.exists():
-            messagebox.showerror("Report folder not found", f"The folder does not exist:\n{folder}")
-            return
-
-        self._open_path(folder)
-
-    def _open_path(self, path: Path) -> None:
-        try:
-            os.startfile(path)
-        except OSError as exc:
-            messagebox.showerror("Could not open path", f"Windows could not open:\n{path}\n\n{exc}")
-
-    def _latest_report_path(self) -> Path:
-        return (Path.cwd() / "reports" / "qa_report.csv").resolve()
+        self.clipboard_clear()
+        self.clipboard_append("\n".join(lines))
+        self.status_text.set(f"Copied {len(selected_rows):,} report rows to the clipboard.")
+        return "break"
 
 
 class RuleBuilderDialog(tk.Toplevel):
@@ -795,7 +839,7 @@ class PageSizesDialog(tk.Toplevel):
 
         del self.parent.custom_page_sizes[name]
         save_custom_page_sizes(self.parent.custom_page_sizes)
-        self.parent._refresh_page_sizes(select_name="A4")
+        self.parent._refresh_page_sizes(select_name=STANDARD_SCANNER_BED_LABEL)
         self.name.set("")
         self.width.set("")
         self.height.set("")
@@ -992,6 +1036,11 @@ def _format_optional_bool(value: bool | None) -> str:
     if value is None:
         return "Unknown"
     return _format_bool(value)
+
+
+def _regular_document_pages(inspection: PdfInspection) -> int:
+    page_count = inspection.page_count or 0
+    return max(page_count - inspection.large_format_pages, 0)
 
 
 def _summary_detail_for_inspection(action_key: str, inspection: PdfInspection) -> str:

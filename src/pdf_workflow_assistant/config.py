@@ -18,8 +18,6 @@ class FilenamePreset:
 FILENAME_PRESETS = [
     FilenamePreset("General: letters, numbers, underscores, dashes", DEFAULT_FILENAME_PATTERN),
     FilenamePreset("Herron Project", r"^\d{4}-\d{2}-\d{2}, [A-Za-z0-9 &._'()-]+\.pdf$"),
-    FilenamePreset("Box/File: Client_Box1_File001.pdf", r"^[A-Za-z0-9]+_Box\d+_File\d+\.pdf$"),
-    FilenamePreset("Project document date: Client_Record_20260521.pdf", r"^[A-Za-z0-9]+_[A-Za-z0-9]+_\d{8}\.pdf$"),
 ]
 
 
