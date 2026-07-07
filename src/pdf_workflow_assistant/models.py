@@ -15,6 +15,7 @@ class PdfInspection:
     root_path: Path
     file_size_bytes: int = 0
     page_count: int | None = None
+    exceeds_page_limit: bool = False
     can_open: bool = False
     searchable_text: bool | None = None
     extracted_text: str = ""
@@ -116,12 +117,47 @@ class SkippedFile:
         return str(self.file_path)
 
 
+PHOTO_EXTENSIONS = {
+    ".img", ".jpg", ".jpeg", ".png", ".tif", ".tiff", ".bmp", ".gif",
+    ".webp", ".heic", ".heif", ".dng", ".cr2", ".cr3", ".nef", ".arw",
+}
+
+
+@dataclass
+class PhotoFile:
+    """A recognized image file counted as either a photo or a photo back."""
+
+    file_path: Path
+    root_path: Path
+    file_size_bytes: int = 0
+
+    @property
+    def file_name(self) -> str:
+        return self.file_path.name
+
+    @property
+    def folder(self) -> str:
+        parent = self.file_path.resolve().parent
+        root = self.root_path.resolve()
+        if parent == root:
+            return "."
+        try:
+            return str(parent.relative_to(root))
+        except ValueError:
+            return str(parent)
+
+    @property
+    def is_back(self) -> bool:
+        return self.file_path.stem.rstrip().lower().endswith("_back")
+
+
 @dataclass
 class QaResult:
     """Complete result of a QA scan."""
 
     inspections: list[PdfInspection]
     skipped_files: list[SkippedFile]
+    photo_files: list[PhotoFile] = field(default_factory=list)
 
 
 @dataclass(frozen=True)
@@ -130,6 +166,7 @@ class QaSummary:
 
     total_pdfs: int
     total_pages: int
+    files_over_page_limit: int
     total_file_size_bytes: int
     large_format_pages: int
     files_with_large_pages: int
@@ -147,3 +184,5 @@ class QaSummary:
     skipped_non_pdf_files: int
     files_with_profile_warnings: int
     files_with_possible_misspellings: int
+    total_photos: int
+    total_photo_backs: int

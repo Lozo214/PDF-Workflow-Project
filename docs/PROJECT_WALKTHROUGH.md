@@ -1,113 +1,87 @@
 # Project Walkthrough
 
-This project is a command-line QA assistant for folders of PDF files. A user gives it a project folder, and the tool scans every PDF it can find, checks each file for common delivery issues, prints a summary, and writes a CSV report.
+## Purpose
 
-## How To Explain The Project
+PDF Workflow Assistant automates repetitive quality-assurance and production-counting tasks in document digitization. The packaged Windows GUI is the primary interface; a CLI remains available for CSV-oriented workflows.
 
-The short version:
+## User Workflow
 
-> I built a Python tool that automates repetitive QA checks for document-processing workflows. It recursively scans a folder of PDFs, counts pages, validates filenames, checks for duplicate names and duplicate file contents, detects whether PDFs contain searchable text, and exports a CSV report for review.
+1. Select a supported file or project folder.
+2. Choose the large-page threshold and maximum PDF page count.
+3. Review the discovered PDF, photo, and other-file counts.
+4. Run QA while the background worker reports progress.
+5. Review Summary metrics, warning details, and the report table.
+6. Open source files from a report or Summary detail window when manual review is needed.
+7. Copy Documents, Maps, Photos, Photo Backs, and Total into Excel.
 
-The practical business reason:
+If cancelled, the application displays completed rows as partial results rather than discarding the scan.
 
-> In document archiving, manual review is slow and easy to miss. This tool makes the checks repeatable and gives the team a structured report before delivery.
+## Architecture
 
-## The Main Workflow
+`gui.py` owns tkinter widgets and user interaction. Long-running QA work runs on a background thread and sends progress/results through a queue so tkinter remains responsive.
 
-1. The user runs `python main.py "C:\path\to\project-folder"`.
-2. `main.py` loads the package code from the `src` folder.
-3. `cli.py` parses command-line arguments and validates the folder path.
-4. `workflow.py` coordinates the scan.
-5. `scanner.py` recursively finds PDF files.
-6. `pdf_analyzer.py` opens each PDF with `pypdf`, counts pages, and samples text.
-7. `filename_validator.py` checks whether each filename matches the expected pattern.
-8. `duplicate_checker.py` checks duplicate filenames and duplicate file contents.
-9. `workflow.py` builds summary counts.
-10. `report_generator.py` writes the CSV report.
-11. `cli.py` prints the final summary for the user.
+`workflow.py` orchestrates file discovery, PDF inspection, duplicate checks, photo records, and aggregate summaries.
 
-## File Responsibilities
+`scanner.py` recursively discovers files and excludes generated `Equalized PDFs` directories.
 
-`main.py`
+`pdf_analyzer.py` uses `pypdf` to record page counts, file status, extractable text, likely non-OCR pages, and physical page boxes.
 
-This is the beginner-friendly launcher. It adds the local `src` folder to Python's import path so the project can run before it has been installed as a package.
+`page_size.py` contains scanner-fit rules for the 12 x 18 flatbed, 12-inch-wide feeder, and custom thresholds.
 
-`src/pdf_workflow_assistant/cli.py`
+`duplicate_checker.py` uses SHA-256 hashes for byte-identical content detection.
 
-This is the command-line interface. It handles user input, validates the folder, calls the workflow, writes the report, and prints the summary. It should not contain the detailed PDF-checking logic.
+`page_equalizer.py` previews and redistributes pages, writes output through temporary `.part` files, and generates a source manifest.
 
-`src/pdf_workflow_assistant/workflow.py`
+`models.py` defines shared dataclasses. `preferences.py` persists user settings. `features.py` controls release-level functionality.
 
-This is the orchestration layer. It decides the order of checks and combines the smaller modules into one complete QA process.
+## Counting Rules
 
-`src/pdf_workflow_assistant/scanner.py`
+- **Documents:** PDF pages that are not large, plus image files ending in `_back`.
+- **Maps:** PDF pages larger than the selected scanner threshold.
+- **Photos:** recognized image files whose stem does not end in `_back`.
+- **Photo Backs:** an informational subset already included in Documents.
+- **Total:** Documents + Maps + Photos.
 
-This module finds PDF files under a folder. It uses `Path.rglob("*")` so it can scan nested folders too.
+## Warning Rules
 
-`src/pdf_workflow_assistant/pdf_analyzer.py`
+A PDF appears once in **Files with Warnings**, even when several conditions apply. Details combine unreadable PDFs, non-OCR page numbers, duplicate content, and page-limit violations. Large pages are classifications, not warnings. Disabled name checks do not contribute warnings.
 
-This module handles PDF-specific inspection. It uses `pypdf.PdfReader` to open PDFs, count pages, and extract text from a few sampled pages.
+## Equalization
 
-`src/pdf_workflow_assistant/filename_validator.py`
+PDFs in each source folder form an ordered page stream. The stream is split into numbered output PDFs within the configured limit. Recursion mirrors subfolders without mixing pages between clients or sections.
 
-This module checks filenames with a regular expression. The default rule allows names like `Client_Box1_File001.pdf` and rejects spaces or copy suffixes like `Document(1).pdf`.
+The preview reports expected work before writing. If no PDF exceeds the limit, no output is created. Otherwise, `equalization_manifest.csv` maps generated pages back to source files and page numbers.
 
-`src/pdf_workflow_assistant/duplicate_checker.py`
+## Engineering Concepts
 
-This module finds duplicates. Duplicate filenames are compared case-insensitively. Duplicate content is checked with SHA-256 hashes, which means two files with different names can still be flagged if their bytes are identical.
+**Separation of concerns:** GUI, orchestration, PDF analysis, sizing, persistence, and packaging are separate modules.
 
-`src/pdf_workflow_assistant/report_generator.py`
+**Thread-safe UI updates:** workers communicate through queues; tkinter widgets are updated on the main thread.
 
-This module writes the CSV output. It translates each `PdfInspection` object into one row.
+**Structured results:** dataclasses carry inspection data between layers.
 
-`src/pdf_workflow_assistant/models.py`
+**Defensive file handling:** unreadable PDFs do not terminate a scan, generated folders are excluded, originals remain unchanged, and failed equalization output is cleaned up.
 
-This module defines the data structures shared by the rest of the project. `PdfInspection` represents one PDF's QA results. `QaSummary` represents the final totals.
+**Testability:** domain logic stays independent of tkinter where practical and is covered by pytest.
 
-## Concepts You Should Be Able To Discuss
+**Packaging:** PyInstaller creates a single Windows executable with Tcl/Tk resources and application artwork.
 
-Separation of concerns:
+## Development Commands
 
-Each file has one main job. The CLI does not analyze PDFs, and the PDF analyzer does not write CSV reports. This makes the code easier to test and change.
+```powershell
+python -m pip install -r requirements.txt
+python -m pytest
+python gui.py
+powershell -ExecutionPolicy Bypass -File .\scripts\package_windows.ps1
+```
 
-Dataclasses:
+## Interview Explanation
 
-`PdfInspection` and `QaSummary` are dataclasses. They are lightweight classes used to group related data together without writing a lot of boilerplate constructor code.
+> I built a Python desktop application for a real document-digitization workflow. It recursively inspects PDFs and images, classifies production counts, detects actionable QA warnings, and presents results in a responsive tkinter interface. I separated file discovery, PDF analysis, page-size rules, orchestration, persistence, and equalization into testable modules, then packaged the application for Windows workstations without Python.
 
-Pathlib:
+## Future Work
 
-The project uses `pathlib.Path` instead of plain strings for file paths. This makes path operations clearer and more reliable across operating systems.
-
-Regular expressions:
-
-Filename validation uses a regex pattern. The default pattern is intentionally simple, and users can pass a stricter project-specific pattern with `--filename-pattern`.
-
-Hashing:
-
-SHA-256 hashes are used for duplicate-content detection. If two files produce the same hash, they are almost certainly identical byte-for-byte.
-
-Error handling:
-
-The scanner should keep going even if one PDF is corrupted or unreadable. Instead of crashing the whole run, the tool records an issue on that file's report row.
-
-CSV reporting:
-
-CSV is a practical first report format because it opens in Excel and is easy to inspect, email, or process later.
-
-## Current Limitations
-
-- Searchability is a signal, not a full OCR quality check.
-- The tool samples only the first few pages for text by default.
-- The CSV report is useful but not as polished as a multi-sheet Excel report.
-- There is no GUI yet.
-- Password-protected or unusual PDFs may produce read errors.
-
-## Good Interview Explanation
-
-If someone asks how you built it:
-
-> I started by separating the workflow into small modules: scanning files, analyzing PDFs, validating names, detecting duplicates, and writing reports. The CLI calls one workflow function, and the workflow coordinates the rest. I used dataclasses to store per-file results, pathlib for filesystem work, pypdf for PDF metadata and text extraction, SHA-256 hashes for duplicate-content detection, and csv.DictWriter for the report.
-
-If someone asks what you would improve next:
-
-> I would add an Excel report with separate tabs for summary, all files, and issues only. After that, I would add a simple GUI with a folder picker so non-technical users could run the checks without using the terminal.
+- Integrate an OCR engine for image-only PDFs.
+- Add an explicit Save Report As workflow.
+- Re-enable configurable filename/client-name checks after further tuning.
+- Add code signing and a formal installer.

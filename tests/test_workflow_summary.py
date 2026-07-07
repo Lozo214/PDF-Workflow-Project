@@ -46,6 +46,7 @@ def test_summarize_counts_qa_statuses():
 
     assert summary.total_pdfs == 2
     assert summary.total_pages == 10
+    assert summary.files_over_page_limit == 0
     assert summary.total_file_size_bytes == 1_750
     assert summary.large_format_pages == 4
     assert summary.files_with_large_pages == 2
@@ -63,3 +64,5 @@ def test_summarize_counts_qa_statuses():
     assert summary.skipped_non_pdf_files == 1
     assert summary.files_with_profile_warnings == 1
     assert summary.files_with_possible_misspellings == 0
+    assert summary.total_photos == 0
+    assert summary.total_photo_backs == 0

@@ -9,3 +9,8 @@ reports/
 build/
 dist/
 *.spec
+
+# Local work samples may contain customer or production data.
+sample_data/Box 22/
+sample_data/Tim project/
+sample_data/smaller_bagdad_box/

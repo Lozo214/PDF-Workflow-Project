@@ -102,6 +102,8 @@ if (Test-Path $zipPath) {
     --noconfirm `
     --windowed `
     --onefile `
+    --icon (Join-Path $projectRoot "assets\app_icon.ico") `
+    --add-data "$(Join-Path $projectRoot 'assets\app_icon.png');assets" `
     --paths $srcPath `
     --workpath $workPath `
     --name $appName `
