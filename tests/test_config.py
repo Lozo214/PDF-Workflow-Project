@@ -1,3 +1,5 @@
+"""Tests for filename preset loading, saving, and duplicate-name helpers."""
+
 from pdf_workflow_assistant.config import FILENAME_PRESETS, FilenamePreset, load_custom_presets, preset_names, save_custom_presets
 from pdf_workflow_assistant.filename_validator import is_valid_filename
 

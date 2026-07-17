@@ -1,4 +1,10 @@
-# CLI = command-line interface
+"""Command-line interface for PDF Workflow Assistant.
+
+The packaged desktop GUI is the main user experience, but this CLI keeps the
+workflow scriptable. It parses arguments with ``argparse``, calls
+``workflow.run_qa``, writes a CSV via ``report_generator``, and prints a short
+terminal summary.
+"""
 
 from __future__ import annotations
 
@@ -7,6 +13,7 @@ from pathlib import Path
 
 from .formatting import format_file_size
 from .filename_validator import DEFAULT_FILENAME_PATTERN
+from .models import QA_MODE_DEEP, QA_MODES
 from .page_size import STANDARD_PAGE_SIZES, STANDARD_SCANNER_BED_LABEL
 from .project_profiles import PROJECT_PROFILES
 from .report_generator import write_csv_report
@@ -15,6 +22,8 @@ from .workflow import run_qa, summarize
 
 def build_parser() -> argparse.ArgumentParser:
     """Configure the command-line interface and supported user options."""
+    # The desktop GUI is the main interface, but keeping a CLI is useful for
+    # testing, automation, and CSV-report workflows.
     parser = argparse.ArgumentParser(
         prog="pdf-workflow-assistant",
         description="Scan a PDF file or project folder and generate a QA report.",
@@ -43,6 +52,12 @@ def build_parser() -> argparse.ArgumentParser:
         default=PROJECT_PROFILES[0],
         help="Project-specific QA profile to apply.",
     )
+    parser.add_argument(
+        "--qa-mode",
+        choices=QA_MODES,
+        default=QA_MODE_DEEP,
+        help="Controls OCR depth and whether Fast Count Only skips duplicate-content checks.",
+    )
     return parser
 
 
@@ -60,11 +75,18 @@ def main(argv: list[str] | None = None) -> int:
 
     # The CLI stays thin: it parses input, calls the workflow layer, writes the
     # report, and prints a human-readable summary.
-    qa_result = run_qa(target_path, args.filename_pattern, args.standard_page_size, project_profile=args.project_profile)
+    qa_result = run_qa(
+        target_path,
+        args.filename_pattern,
+        args.standard_page_size,
+        project_profile=args.project_profile,
+        qa_mode=args.qa_mode,
+    )
     summary = summarize(qa_result)
     report_path = args.output.resolve()
     write_csv_report(qa_result, report_path)
 
+    # Print a concise terminal summary after the CSV is written.
     print("PDF Workflow QA Summary")
     print("-----------------------")
     print(f"Total PDFs scanned: {summary.total_pdfs}")
@@ -72,6 +94,7 @@ def main(argv: list[str] | None = None) -> int:
     print(f"Total file size: {format_file_size(summary.total_file_size_bytes)}")
     print(f"Files with large pages: {summary.files_with_large_pages:,}")
     print(f"Files with non-OCR pages: {summary.files_with_non_ocr_pages:,}")
+    print(f"QA mode: {args.qa_mode}")
     print(f"Invalid filenames: {summary.invalid_filenames}")
     print(f"Duplicate filenames: {summary.duplicate_filenames}")
     print(f"Duplicate file contents: {summary.duplicate_contents}")

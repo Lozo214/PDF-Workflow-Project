@@ -1,3 +1,5 @@
+"""Tests for small user-facing formatting helpers."""
+
 from pdf_workflow_assistant.formatting import format_file_size
 
 

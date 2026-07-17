@@ -1,3 +1,10 @@
+"""Project-specific QA profile checks.
+
+This module contains future/optional customer-specific rules, especially the
+Herron folder-name-versus-OCR-text check. ``workflow.py`` calls it only when
+name/profile checks are enabled by ``features.py``.
+"""
+
 from __future__ import annotations
 
 import re
@@ -11,17 +18,21 @@ PROJECT_PROFILES = [GENERAL_PROFILE, HERRON_PROFILE]
 
 
 def apply_project_profile(profile_name: str, inspection: PdfInspection) -> None:
+    """Apply customer/project-specific QA rules to one PDF inspection."""
     if profile_name == HERRON_PROFILE:
         _apply_herron_profile(inspection)
 
 
 def _apply_herron_profile(inspection: PdfInspection) -> None:
+    """Herron rule: verify the client folder name appears in OCR text."""
     client_name = _client_name_from_folder(inspection)
     if not client_name:
         return
 
     inspection.expected_client_name = client_name
     if not inspection.extracted_text.strip():
+        # The profile depends on extracted text, so Fast Count Only or image-only
+        # PDFs cannot produce a confident name check.
         issue = "Client folder name could not be checked because no searchable text was extracted"
         inspection.client_name_found = None
         inspection.project_profile_issues.append(issue)
@@ -38,6 +49,7 @@ def _apply_herron_profile(inspection: PdfInspection) -> None:
 
 
 def _client_name_from_folder(inspection: PdfInspection) -> str:
+    """Use the first folder below the root as the expected client name."""
     folder = inspection.folder
     if folder == ".":
         return ""
@@ -45,6 +57,7 @@ def _client_name_from_folder(inspection: PdfInspection) -> str:
 
 
 def _client_name_found(client_name: str, text: str) -> bool:
+    """Try several practical name formats before warning about a missing name."""
     parts = client_name.split()
     searchable_text = _normalize_text(text)
     if len(parts) < 2:
@@ -72,6 +85,8 @@ def _client_name_found(client_name: str, text: str) -> bool:
     if any(pattern.search(searchable_text) is not None for pattern in patterns):
         return True
 
+    # OCR is often imperfect, so use token-based fallback checks after exact
+    # first/last pattern matching fails.
     if _client_name_found_in_nearby_ocr_tokens(first, last, searchable_text):
         return True
 
@@ -79,20 +94,24 @@ def _client_name_found(client_name: str, text: str) -> bool:
 
 
 def _first_last_pattern(first: str, last: str) -> re.Pattern[str]:
+    """Match 'First Last' with an optional middle initial."""
     optional_middle = r"(?:\s+[a-z]\.?)?"
     return _name_pattern(rf"{re.escape(first.casefold())}{optional_middle}\s+{re.escape(last.casefold())}")
 
 
 def _last_first_pattern(last: str, first: str) -> re.Pattern[str]:
+    """Match 'Last, First' with an optional middle initial."""
     optional_middle = r"(?:\s+[a-z]\.?)?"
     return _name_pattern(rf"{re.escape(last.casefold())}\s*,\s*{re.escape(first.casefold())}{optional_middle}")
 
 
 def _name_pattern(pattern: str) -> re.Pattern[str]:
+    """Require name matches to sit on word boundaries."""
     return re.compile(rf"(?<!\w){pattern}(?!\w)")
 
 
 def _client_name_found_in_nearby_ocr_tokens(first: str, last: str, text: str) -> bool:
+    """Fallback: allow first and last names to appear near each other in OCR text."""
     tokens = re.findall(r"[a-z]+", text)
     first = first.casefold()
     last = last.casefold()
@@ -117,6 +136,7 @@ def _client_name_found_in_nearby_ocr_tokens(first: str, last: str, text: str) ->
 
 
 def _enough_name_parts_found(name_parts: list[str], text: str) -> bool:
+    """Fallback for three-part names where documents may omit one name part."""
     searchable_parts = [_normalize_name_part(part) for part in name_parts]
     searchable_parts = [part for part in searchable_parts if len(part) > 1]
     if not searchable_parts:
@@ -144,8 +164,10 @@ def _name_token_matches(token: str, name_part: str) -> bool:
 
 
 def _normalize_name_part(value: str) -> str:
+    """Normalize a name part to letters only for OCR-tolerant matching."""
     return re.sub(r"[^a-z]", "", value.casefold())
 
 
 def _normalize_text(value: str) -> str:
+    """Normalize OCR text for case-insensitive regex matching."""
     return re.sub(r"\s+", " ", value.casefold()).strip()

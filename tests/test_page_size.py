@@ -1,3 +1,5 @@
+"""Tests for page-size conversion, scanner-fit rules, and custom presets."""
+
 from pdf_workflow_assistant.page_size import (
     PageSize,
     STANDARD_SCANNER_BED_LABEL,

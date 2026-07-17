@@ -1,3 +1,5 @@
+"""Tests for the paused filename spellcheck helper."""
+
 from pdf_workflow_assistant.spellcheck import possible_filename_misspellings
 
 

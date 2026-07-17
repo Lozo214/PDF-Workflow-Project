@@ -1,3 +1,11 @@
+"""Physical page-size and scanner-fit rules.
+
+PDF page boxes are measured in points, so this module converts them to inches
+and decides whether a page counts as regular or large. ``pdf_analyzer.py`` uses
+these helpers for map/document classification, and the GUI uses the preset
+loading functions for the Page Sizes dialog.
+"""
+
 from __future__ import annotations
 
 import json
@@ -46,6 +54,7 @@ def default_custom_page_sizes_path() -> Path:
 
 
 def load_custom_page_sizes(path: Path | None = None) -> dict[str, PageSize]:
+    """Load user-created page-size presets for the Count Pages Larger Than dropdown."""
     preset_path = path or default_custom_page_sizes_path()
     if not preset_path.exists():
         return {}
@@ -55,6 +64,7 @@ def load_custom_page_sizes(path: Path | None = None) -> dict[str, PageSize]:
 
     custom_sizes: dict[str, PageSize] = {}
     for item in raw_sizes:
+        # Ignore invalid entries instead of breaking app startup.
         name = str(item.get("name", "")).strip()
         try:
             width = float(item.get("width", 0))
@@ -68,6 +78,7 @@ def load_custom_page_sizes(path: Path | None = None) -> dict[str, PageSize]:
 
 
 def save_custom_page_sizes(page_sizes: dict[str, PageSize], path: Path | None = None) -> None:
+    """Save user-created page-size presets as readable JSON."""
     preset_path = path or default_custom_page_sizes_path()
     preset_path.parent.mkdir(parents=True, exist_ok=True)
     payload = [
@@ -80,10 +91,12 @@ def save_custom_page_sizes(page_sizes: dict[str, PageSize], path: Path | None = 
 
 
 def all_page_size_values(custom_sizes: dict[str, PageSize] | None = None) -> dict[str, PageSize]:
+    """Return built-in page sizes plus any user-created presets."""
     return {**STANDARD_PAGE_SIZE_VALUES, **(custom_sizes or {})}
 
 
 def points_to_inches(points: float) -> float:
+    """PDF page boxes are measured in points; convert them to inches."""
     return points / POINTS_PER_INCH
 
 
@@ -109,11 +122,14 @@ def classify_page_size(size: PageSize) -> str:
 
 
 def get_standard_page_size(name: str) -> PageSize:
+    """Resolve a dropdown label to a PageSize, falling back to A4."""
     return all_page_size_values(load_custom_page_sizes()).get(name, STANDARD_PAGE_SIZE_VALUES["A4"])
 
 
 def is_larger_than_standard(size: PageSize, standard_size_name: str = "A4") -> bool:
     """Return whether a page is too large for the selected scanner/page-size limit."""
+    # The standard scanner option is special because the feeder can accept long
+    # pages as long as the narrow side is 12 inches or less.
     if standard_size_name == STANDARD_SCANNER_BED_LABEL:
         return not fits_standard_scanner(size)
 
@@ -133,6 +149,7 @@ def fits_standard_scanner_bed(size: PageSize) -> bool:
 
 def fits_standard_scanner_feeder(size: PageSize) -> bool:
     """Return whether a page can fit through the standard feeder by width."""
+    # The feeder can handle custom lengths, so only the smaller dimension matters.
     return size.normalized.width <= STANDARD_SCANNER_FEEDER_MAX_WIDTH
 
 
@@ -147,6 +164,7 @@ def fits_page_size(size: PageSize, limit: PageSize) -> bool:
 
 
 def format_page_size(size: PageSize | None) -> str:
+    """Format a page size for the GUI and CSV report."""
     if size is None:
         return ""
     return f"{size.width:.2f} x {size.height:.2f} in"
@@ -161,6 +179,7 @@ def sizes_differ(first: PageSize, second: PageSize) -> bool:
 
 
 def _close_to(actual: PageSize, expected: PageSize) -> bool:
+    """Compare page sizes with tolerance for scanning/PDF rounding noise."""
     return (
         abs(actual.width - expected.width) <= SIZE_TOLERANCE_INCHES
         and abs(actual.height - expected.height) <= SIZE_TOLERANCE_INCHES

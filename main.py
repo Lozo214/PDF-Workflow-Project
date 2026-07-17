@@ -1,3 +1,10 @@
+"""Command-line launcher for running PDF Workflow Assistant from source.
+
+This root-level script adds the local ``src`` folder to ``sys.path`` so a new
+developer can run ``python main.py`` without first installing the package. It
+then delegates to ``pdf_workflow_assistant.cli``.
+"""
+
 from __future__ import annotations
 
 import sys

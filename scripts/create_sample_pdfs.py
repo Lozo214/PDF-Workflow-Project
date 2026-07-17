@@ -63,3 +63,8 @@ def main() -> None:
 
 if __name__ == "__main__":
     main()
+"""Generate small synthetic PDFs for local demos and tests.
+
+This script uses ``pypdf`` to create safe sample files under ``sample_data``. It
+does not use customer documents and is separate from the production QA workflow.
+"""

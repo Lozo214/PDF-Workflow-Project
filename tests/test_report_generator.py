@@ -1,3 +1,5 @@
+"""Tests for CSV report columns and issue-specific report fields."""
+
 import csv
 from pathlib import Path
 

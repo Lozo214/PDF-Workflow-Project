@@ -1,32 +1,47 @@
+"""Persistent user preferences and saved project presets.
+
+The GUI loads this module at startup to restore window size, page-size choice,
+page limit, QA mode, and hidden future profile settings. Preferences are stored
+as JSON under ``%USERPROFILE%\\.pdf_workflow_assistant``.
+"""
+
 from __future__ import annotations
 
 import json
 from dataclasses import asdict, dataclass
 from pathlib import Path
 
-APP_VERSION = "0.2.0"
+from .models import QA_MODE_STANDARD, QA_MODES
+
+APP_VERSION = "0.3.0"
 
 
 @dataclass
 class AppPreferences:
     """User-specific GUI settings persisted between application sessions."""
+    # These defaults are used the first time the app runs or when preferences
+    # are missing/corrupt.
     project_profile: str = "General QA"
     filename_preset: str = "General: letters, numbers, underscores, dashes"
     filename_pattern: str = r"^[A-Za-z0-9_-]+\.pdf$"
     page_size: str = "12 x 18 (Standard Scan Size)"
     max_pages: int = 500
+    qa_mode: str = QA_MODE_STANDARD
     geometry: str = "1180x760"
 
 
 @dataclass
 class ProjectPreset:
     """Named group of project settings retained for future profile support."""
+    # Project presets save a whole group of controls so recurring projects can
+    # reuse the same profile, page size, page limit, and QA mode.
     name: str
     project_profile: str
     filename_preset: str
     filename_pattern: str
     page_size: str
     max_pages: int
+    qa_mode: str = QA_MODE_STANDARD
 
 
 def settings_folder() -> Path:
@@ -42,7 +57,12 @@ def load_preferences(path: Path | None = None) -> AppPreferences:
     try:
         data = json.loads(source.read_text(encoding="utf-8"))
         allowed = AppPreferences.__dataclass_fields__
-        return AppPreferences(**{key: value for key, value in data.items() if key in allowed})
+        # Ignore unknown keys so older/newer preference files do not break app
+        # startup when fields are added or removed.
+        preferences = AppPreferences(**{key: value for key, value in data.items() if key in allowed})
+        if preferences.qa_mode not in QA_MODES:
+            preferences.qa_mode = QA_MODE_STANDARD
+        return preferences
     except (OSError, ValueError, TypeError):
         return AppPreferences()
 

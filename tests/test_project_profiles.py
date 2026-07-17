@@ -1,3 +1,5 @@
+"""Tests for optional project-profile name matching rules."""
+
 from pathlib import Path
 
 from pdf_workflow_assistant.models import PdfInspection

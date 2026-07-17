@@ -1,3 +1,5 @@
+"""Tests for persisted GUI preferences and saved project presets."""
+
 from pdf_workflow_assistant.preferences import (
     AppPreferences,
     ProjectPreset,

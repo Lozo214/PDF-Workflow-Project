@@ -7,11 +7,11 @@ PDF Workflow Assistant automates repetitive quality-assurance and production-cou
 ## User Workflow
 
 1. Select a supported file or project folder.
-2. Choose the large-page threshold and maximum PDF page count.
+2. Choose the large-page threshold, QA mode, and maximum PDF page count.
 3. Review the discovered PDF, photo, and other-file counts.
 4. Run QA while the background worker reports progress.
-5. Review Summary metrics, warning details, and the report table.
-6. Open source files from a report or Summary detail window when manual review is needed.
+5. Review Summary metrics, warning details, the report table, and the File Structure tab.
+6. Open source files from a report row, structure row, or Summary detail window when manual review is needed.
 7. Copy Documents, Maps, Photos, Photo Backs, and Total into Excel.
 
 If cancelled, the application displays completed rows as partial results rather than discarding the scan.
@@ -20,11 +20,13 @@ If cancelled, the application displays completed rows as partial results rather 
 
 `gui.py` owns tkinter widgets and user interaction. Long-running QA work runs on a background thread and sends progress/results through a queue so tkinter remains responsive.
 
+The main results area uses tabs: **Report** for Excel-friendly production counts and **File Structure** for a manager-friendly folder tree. The tree uses folder/file icons, rolls up Documents/Maps/Photos counts to folders, marks folders that contain warning items, and supports right-click open actions.
+
 `workflow.py` orchestrates file discovery, PDF inspection, duplicate checks, photo records, and aggregate summaries.
 
 `scanner.py` recursively discovers files and excludes generated `Equalized PDFs` directories.
 
-`pdf_analyzer.py` uses `pypdf` to record page counts, file status, extractable text, likely non-OCR pages, and physical page boxes.
+`pdf_analyzer.py` uses `pypdf` to record page counts, file status, physical page boxes, and OCR/searchability results according to the selected QA mode.
 
 `page_size.py` contains scanner-fit rules for the 12 x 18 flatbed, 12-inch-wide feeder, and custom thresholds.
 
@@ -44,7 +46,15 @@ If cancelled, the application displays completed rows as partial results rather 
 
 ## Warning Rules
 
-A PDF appears once in **Files with Warnings**, even when several conditions apply. Details combine unreadable PDFs, non-OCR page numbers, duplicate content, and page-limit violations. Large pages are classifications, not warnings. Disabled name checks do not contribute warnings.
+A PDF appears once in **Files with Warnings**, even when several conditions apply. Details combine unreadable PDFs, OCR/searchability warnings, duplicate content, and page-limit violations. Large pages are classifications, not warnings. Disabled name checks do not contribute warnings.
+
+## QA Modes
+
+- **Fast Count Only:** skips OCR text extraction and duplicate-content hashing. This is the fastest mode for production counts, page sizes, maps, photos, and page-limit warnings.
+- **Standard QA:** samples a small spread of pages for a quick searchable-text estimate and still checks duplicate PDF content.
+- **Deep OCR Check:** inspects every page for extractable text and records exact non-OCR page numbers.
+
+The mode is stored in user preferences so repeat scans keep the last selected speed/thoroughness setting.
 
 ## Equalization
 
@@ -77,7 +87,7 @@ powershell -ExecutionPolicy Bypass -File .\scripts\package_windows.ps1
 
 ## Interview Explanation
 
-> I built a Python desktop application for a real document-digitization workflow. It recursively inspects PDFs and images, classifies production counts, detects actionable QA warnings, and presents results in a responsive tkinter interface. I separated file discovery, PDF analysis, page-size rules, orchestration, persistence, and equalization into testable modules, then packaged the application for Windows workstations without Python.
+> I built a Python desktop application for a real document-digitization workflow. It recursively inspects PDFs and images, classifies production counts, supports selectable scan-depth modes for speed versus OCR certainty, detects actionable QA warnings, and presents results in a responsive tkinter interface. I separated file discovery, PDF analysis, page-size rules, orchestration, persistence, and equalization into testable modules, then packaged the application for Windows workstations without Python.
 
 ## Future Work
 

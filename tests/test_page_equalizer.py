@@ -1,3 +1,5 @@
+"""Tests for PDF page equalization and manifest-safe output behavior."""
+
 from pathlib import Path
 
 from pypdf import PdfReader, PdfWriter

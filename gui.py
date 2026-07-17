@@ -1,3 +1,10 @@
+"""Desktop GUI launcher for running PDF Workflow Assistant from source.
+
+This root-level script adds the local ``src`` folder to ``sys.path`` so
+``python gui.py`` opens the tkinter application without an editable install. The
+actual application code lives in ``pdf_workflow_assistant.gui``.
+"""
+
 from __future__ import annotations
 
 import sys

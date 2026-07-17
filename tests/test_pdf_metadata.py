@@ -1,3 +1,5 @@
+"""Tests for metadata shown in the PDF Details window."""
+
 from pypdf import PdfWriter
 
 from pdf_workflow_assistant.pdf_metadata import read_pdf_metadata

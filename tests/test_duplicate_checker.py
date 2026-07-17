@@ -1,3 +1,5 @@
+"""Tests for duplicate filename and duplicate-content helpers."""
+
 from pathlib import Path
 
 from pdf_workflow_assistant.duplicate_checker import duplicate_hashes, duplicate_names

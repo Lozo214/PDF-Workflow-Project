@@ -1,3 +1,10 @@
+"""Filename rule presets and custom filename-rule persistence.
+
+The current release hides filename validation, but the saved-rule infrastructure
+remains here for future name-check work. The GUI reads built-in presets from this
+module and stores custom presets as JSON in the user's settings folder.
+"""
+
 from __future__ import annotations
 
 import json
@@ -16,6 +23,8 @@ class FilenamePreset:
 
 
 FILENAME_PRESETS = [
+    # General is the default starter rule. Herron remains available for future
+    # name-check work even though name checks are hidden in the current release.
     FilenamePreset("General: letters, numbers, underscores, dashes", DEFAULT_FILENAME_PATTERN),
     FilenamePreset("Herron Project", r"^\d{4}-\d{2}-\d{2}, [A-Za-z0-9 &._'()-]+\.pdf$"),
 ]
@@ -37,6 +46,7 @@ def load_custom_presets(path: Path | None = None) -> list[FilenamePreset]:
 
     presets: list[FilenamePreset] = []
     for item in raw_presets:
+        # Skip malformed saved entries rather than failing to open the app.
         name = str(item.get("name", "")).strip()
         pattern = str(item.get("pattern", "")).strip()
         if name and pattern:

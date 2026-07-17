@@ -1,3 +1,5 @@
+"""Tests for filename regex validation helpers."""
+
 import pytest
 
 from pdf_workflow_assistant.filename_validator import is_valid_filename, validate_filename_pattern

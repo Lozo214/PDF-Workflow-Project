@@ -1,6 +1,9 @@
+"""Tests for file discovery and high-level QA scan behavior."""
+
 from pypdf import PdfWriter
 import pytest
 
+from pdf_workflow_assistant.models import QA_MODE_FAST
 from pdf_workflow_assistant.scanner import find_non_pdf_files, find_pdf_files
 from pdf_workflow_assistant.workflow import QaScanCancelled, run_qa, summarize
 
@@ -125,6 +128,17 @@ def test_run_qa_counts_photos_and_photo_backs_separately(tmp_path):
     assert summary.total_photos == 2
     assert summary.total_photo_backs == 1
     assert summary.skipped_non_pdf_files == 1
+
+
+def test_fast_count_mode_skips_duplicate_content_check(tmp_path):
+    first = tmp_path / "First.pdf"
+    second = tmp_path / "Second.pdf"
+    _write_blank_pdf(first)
+    second.write_bytes(first.read_bytes())
+
+    qa_result = run_qa(tmp_path, qa_mode=QA_MODE_FAST)
+
+    assert [item.duplicate_content for item in qa_result.inspections] == [False, False]
 
 
 def test_run_qa_accepts_single_photo(tmp_path):

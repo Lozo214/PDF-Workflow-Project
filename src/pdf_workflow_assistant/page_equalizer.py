@@ -1,3 +1,11 @@
+"""PDF page equalization tools.
+
+The GUI calls this module from Options > Equalize PDF Pages. It uses ``pypdf`` to
+read source PDFs, redistribute pages into page-limited output PDFs, mirror the
+source folder tree, and write a manifest that traces output pages back to their
+source files.
+"""
+
 from __future__ import annotations
 
 from collections.abc import Callable
@@ -19,6 +27,7 @@ class EqualizationPreview:
 
 def preview_equalization(root_folder: Path, max_pages: int) -> EqualizationPreview:
     """Calculate expected output without changing any files."""
+    # The preview reads page counts only. It does not create folders or write PDFs.
     paths = sorted(
         (path for path in root_folder.rglob("*") if _is_source_pdf(path)),
         key=lambda path: str(path).lower(),
@@ -28,6 +37,8 @@ def preview_equalization(root_folder: Path, max_pages: int) -> EqualizationPrevi
     over_limit = 0
     total_pages = 0
     for path in paths:
+        # Each folder is treated separately so pages from different clients or
+        # sections never get mixed during equalization.
         pages = len(PdfReader(path).pages)
         total_pages += pages
         folder_totals[path.parent] = folder_totals.get(path.parent, 0) + pages
@@ -49,15 +60,20 @@ def equalize_pdf_tree(
 ) -> list[Path]:
     """Equalize every folder independently while mirroring its directory tree."""
     root_folder = root_folder.resolve()
+
+    # Find every source PDF once, excluding previously generated Equalized PDFs
+    # folders to avoid reprocessing the app's own output.
     pdf_paths = sorted(
         (path for path in root_folder.rglob("*") if _is_source_pdf(path)),
         key=lambda path: str(path).lower(),
     )
 
+    # Group by source folder. Each folder becomes its own ordered page stream.
     paths_by_folder: dict[Path, list[Path]] = {}
     for pdf_path in pdf_paths:
         paths_by_folder.setdefault(pdf_path.parent, []).append(pdf_path)
 
+    # Output mirrors the source subfolder layout under the chosen output root.
     output_paths: list[Path] = []
     manifest_entries: list[tuple[str, str, int]] = []
     for source_folder, folder_paths in paths_by_folder.items():
@@ -73,6 +89,8 @@ def equalize_pdf_tree(
             )
         )
     if output_paths:
+        # The manifest is an audit trail: every generated page can be traced
+        # back to the original PDF and original page number.
         manifest_path = output_root / "equalization_manifest.csv"
         with manifest_path.open("w", newline="", encoding="utf-8") as file:
             writer = csv.writer(file)
@@ -108,8 +126,8 @@ def equalize_pdfs(
     if not pdf_paths:
         raise ValueError("No PDF files were found to equalize.")
 
-    # Check all sources before creating output. Files that already meet the
-    # limit do not need replacement copies.
+    # Check all sources before creating output. If every file already meets the
+    # limit, return [] so the GUI can say "not needed" and avoid creating files.
     requires_equalization = False
     for index, pdf_path in enumerate(pdf_paths, start=1):
         if status_callback:
@@ -130,6 +148,7 @@ def equalize_pdfs(
     pending_sources: list[tuple[str, int]] = []
 
     def flush_writer() -> None:
+        """Write the current output PDF and reset the writer for the next chunk."""
         nonlocal writer, output_number, pending_sources
         if len(writer.pages) == 0:
             return
@@ -137,6 +156,8 @@ def equalize_pdfs(
         final_path = output_folder / f"Equalized_{output_number:03d}.pdf"
         temporary_path = final_path.with_suffix(".pdf.part")
         try:
+            # Write to .part first, then rename. That prevents a failed write from
+            # leaving a file that looks complete but is actually damaged.
             with temporary_path.open("wb") as output_file:
                 writer.write(output_file)
             temporary_path.replace(final_path)
@@ -157,6 +178,8 @@ def equalize_pdfs(
                 status_callback("Equalizing", pdf_path)
             reader = PdfReader(pdf_path)
             for page_number, page in enumerate(reader.pages, start=1):
+                # Pages flow in filename order. Once the output writer reaches
+                # max_pages, it is flushed and a new output PDF starts.
                 writer.add_page(page)
                 pending_sources.append((str(pdf_path), page_number))
                 if len(writer.pages) == max_pages:
@@ -165,6 +188,7 @@ def equalize_pdfs(
                 progress_callback(index, len(pdf_paths), pdf_path)
         flush_writer()
     except Exception:
+        # Roll back generated output if anything fails mid-run.
         for output_path in output_paths:
             output_path.unlink(missing_ok=True)
         output_folder.rmdir()

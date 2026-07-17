@@ -1,3 +1,11 @@
+"""Shared dataclasses and constants for QA results.
+
+These models are the common language between ``workflow.py``, ``gui.py``,
+``report_generator.py``, and the tests. Each scan produces a ``QaResult`` made
+of PDF inspections, photo records, and skipped-file records, which can then be
+summarized or displayed.
+"""
+
 from __future__ import annotations
 
 from dataclasses import dataclass, field
@@ -7,21 +15,41 @@ from .formatting import format_file_size
 from .page_size import PageSize, format_page_size
 
 
+QA_MODE_FAST = "Fast Count Only"
+QA_MODE_STANDARD = "Standard QA"
+QA_MODE_DEEP = "Deep OCR Check"
+QA_MODES = (QA_MODE_FAST, QA_MODE_STANDARD, QA_MODE_DEEP)
+
+
 @dataclass
 class PdfInspection:
-    """All QA data collected for one PDF file."""
+    """All QA data collected for one PDF file.
 
+    The GUI, CSV report, Summary panel, File Structure tab, and Details window
+    all read from this object. Keeping the per-file data in one dataclass makes
+    it easier to add new columns without changing every layer at once.
+    """
+
+    # Source location and basic file status.
     file_path: Path
     root_path: Path
     file_size_bytes: int = 0
     page_count: int | None = None
     exceeds_page_limit: bool = False
     can_open: bool = False
+
+    # OCR/searchability data. Fast mode leaves searchable_text as None because
+    # it intentionally does not inspect text.
+    ocr_check_mode: str = QA_MODE_DEEP
+    ocr_pages_checked: int = 0
+    ocr_check_complete: bool = True
     searchable_text: bool | None = None
     extracted_text: str = ""
     pages_with_text: int = 0
     pages_without_text: int = 0
     non_ocr_page_numbers: list[int] = field(default_factory=list)
+
+    # Page-size classification used for Documents/Maps counts and details.
     letter_pages: int = 0
     legal_pages: int = 0
     large_format_pages: int = 0
@@ -31,6 +59,9 @@ class PdfInspection:
     cropped_pages: int = 0
     largest_page_size: PageSize | None = None
     mixed_page_sizes: bool = False
+
+    # Future filename/client-name checks. These stay true/empty while the release
+    # feature flag hides name-check functionality.
     filename_valid: bool = True
     duplicate_name: bool = False
     duplicate_content: bool = False
@@ -43,6 +74,7 @@ class PdfInspection:
 
     @property
     def file_name(self) -> str:
+        """Filename without folder path, used in tables and reports."""
         return self.file_path.name
 
     @property
@@ -59,6 +91,7 @@ class PdfInspection:
 
     @property
     def full_path(self) -> str:
+        """Full source path as text for CSV reports."""
         return str(self.file_path)
 
     @property
@@ -68,6 +101,15 @@ class PdfInspection:
     @property
     def file_size_label(self) -> str:
         return format_file_size(self.file_size_bytes)
+
+    @property
+    def ocr_check_status_label(self) -> str:
+        """User-facing description of how much OCR checking happened."""
+        if self.ocr_check_mode == QA_MODE_FAST:
+            return "Skipped"
+        if self.ocr_check_complete:
+            return f"Complete ({self.ocr_pages_checked:,} pages checked)"
+        return f"Sampled ({self.ocr_pages_checked:,} pages checked)"
 
     @property
     def non_ocr_page_numbers_label(self) -> str:
@@ -88,7 +130,7 @@ class PdfInspection:
 
 @dataclass
 class SkippedFile:
-    """A non-PDF file found during a folder scan."""
+    """A non-PDF/non-photo file found during a folder scan."""
 
     file_path: Path
     root_path: Path
@@ -148,12 +190,13 @@ class PhotoFile:
 
     @property
     def is_back(self) -> bool:
+        """Photo backs end with _back and count as Documents, not Photos."""
         return self.file_path.stem.rstrip().lower().endswith("_back")
 
 
 @dataclass
 class QaResult:
-    """Complete result of a QA scan."""
+    """Complete result of a QA scan before it is summarized for display."""
 
     inspections: list[PdfInspection]
     skipped_files: list[SkippedFile]

@@ -1,3 +1,5 @@
+"""Tests for summarizing detailed QA rows into user-facing totals."""
+
 from pathlib import Path
 
 from pdf_workflow_assistant.models import PdfInspection, QaResult, SkippedFile

@@ -4,7 +4,7 @@ A Windows desktop application for quality assurance and production counting in d
 
 ## Release Status
 
-Current version: **0.2.0**
+Current version: **0.3.0**
 
 Filename and client-name validation code remains in the repository for future development, but it is disabled and hidden in this release through `features.py`.
 
@@ -24,11 +24,19 @@ Supported image extensions include `.img`, `.jpg`, `.jpeg`, `.png`, `.tif`, `.ti
 ### PDF quality checks
 
 - Open/readability checks.
-- Per-page OCR/searchability checks with non-OCR page numbers.
+- Selectable QA modes for faster count-only scans, sampled OCR estimates, or full per-page OCR checks.
 - Duplicate-content detection using SHA-256 hashes.
 - Configurable maximum pages per PDF.
 - Physical page-size and crop-box inspection.
 - Standard-scanner logic for a 12 x 18 flatbed plus a 12-inch-wide document feeder.
+
+### QA scan modes
+
+| Mode | Use When | Behavior |
+| --- | --- | --- |
+| Fast Count Only | You need production counts as quickly as possible | Counts PDFs, maps, photos, photo backs, page sizes, and page-limit warnings; skips OCR and duplicate-content hashing |
+| Standard QA | You want the usual scan with better speed on large text projects | Samples a small set of pages for a searchable-text estimate and checks duplicate PDF content |
+| Deep OCR Check | You need exact non-OCR page numbers | Checks every PDF page for extractable text and reports exact non-OCR pages |
 
 ### Desktop workflow
 
@@ -36,8 +44,9 @@ Supported image extensions include `.img`, `.jpg`, `.jpeg`, `.png`, `.tif`, `.ti
 - Responsive background scanning with progress and cancellation.
 - Partial results retained when a scan is cancelled.
 - Sortable and filterable report rows.
+- Expandable **File Structure** tab for manager review of folders and filenames.
 - Warning highlighting and a clickable **Files with Warnings** summary.
-- Right-click actions to open source files or containing folders.
+- Right-click actions to open source files, folders, or containing folders.
 - Copy the production-count columns directly into Excel.
 - Prominent totals for Documents, Maps, and Photos below the report.
 - Persistent window/settings preferences and an optional activity log.
@@ -70,7 +79,7 @@ Photo backs are not added to `Total` twice.
 The release-level **Files with Warnings** count includes each affected PDF once. Its detail window lists all applicable warnings:
 
 - PDF could not be opened.
-- One or more pages appear non-OCR/searchable.
+- One or more pages appear non-OCR/searchable, or Standard QA cannot find searchable text in sampled pages.
 - File content duplicates another PDF.
 - PDF exceeds the configured page limit.
 
@@ -92,7 +101,7 @@ python -m pytest
 The command-line interface remains available and writes a CSV report:
 
 ```powershell
-python main.py "C:\path\to\project-folder" --output "reports\qa_report.csv"
+python main.py "C:\path\to\project-folder" --qa-mode "Fast Count Only" --output "reports\qa_report.csv"
 ```
 
 ## Building The Windows Application
@@ -145,6 +154,7 @@ Do not commit customer documents, legal records, or other production data. Use o
 ## Current Limitations
 
 - OCR status is inferred from extractable PDF text; the app does not run an OCR engine.
+- Fast Count Only and Standard QA trade OCR certainty for speed. Use Deep OCR Check when exact non-OCR page numbers are required.
 - The GUI report is copied to Excel rather than automatically saved.
 - The Windows executable is not code-signed.
 - Filename/client-name checking and filename spellchecking are intentionally disabled for this release.
